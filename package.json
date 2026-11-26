@@ -1,0 +1,17 @@
+{
+  "name": "keep-of-the-iron-oath",
+  "version": "1.0.0",
+  "private": true,
+  "description": "A zero-build third-person castle-siege and dungeon-crawling action game in Three.js r187.",
+  "type": "module",
+  "scripts": {
+    "start": "npx --yes http-server -p 5173 -c-1 .",
+    "test": "node --test \"tests/unit/*.test.js\"",
+    "test:e2e": "playwright test",
+    "screenshots": "playwright test --config playwright.screens.config.js"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.1"
+  },
+  "license": "MIT"
+}
