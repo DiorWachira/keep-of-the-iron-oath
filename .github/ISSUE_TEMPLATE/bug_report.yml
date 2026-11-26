@@ -1,0 +1,17 @@
+name: Bug report
+description: Something in the Keep is broken
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, description: "Include the ward and what you were doing." }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: Steps to reproduce }
+  - type: input
+    id: browser
+    attributes: { label: Browser and GPU }
+  - type: textarea
+    id: console
+    attributes: { label: Console output, render: text }

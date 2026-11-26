@@ -1,0 +1,11 @@
+name: Feature request
+description: Propose a move, a ward, a foe or a polish item
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes: { label: The idea }
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes: { label: Why it makes the game better }
