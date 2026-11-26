@@ -39,6 +39,10 @@ Choose a class on the select screen after **Take the Oath**. Each has its own lo
 
 ![Choose your oath](docs/screenshots/select.png)
 
+| Knight | Vanguard | Duelist |
+|---|---|---|
+| ![Knight](docs/screenshots/knight.png) | ![Vanguard](docs/screenshots/vanguard.png) | ![Duelist](docs/screenshots/duelist.png) |
+
 ## Combat
 
 Every melee strike is a timeline in four phases (`js/core/moves.js`):
