@@ -25,6 +25,20 @@ Vaelen swore to keep this citadel. Somewhere along the way the corruption in his
  Landing ══ drawbridge (one-way) ══► Battlements (shrine, twin beacons on the watchtowers)
 ```
 
+## The three oaths
+
+Choose a class on the select screen after **Take the Oath**. Each has its own look, weapon, moveset, feel and special move (`F`, costs half the Oath meter).
+
+| | Knight of the Oath | Ironbound Vanguard | Ashen Duelist |
+|---|---|---|---|
+| Look | Crowned great helm, blued plate, kite shield, long oxblood cape | Horned bucket helm, blackened heavy plate, fur mantle | Hood and ember-eyed mask, leather and mail, long ash cape |
+| Weapon | Longsword and kite shield | Two-handed greathammer | Twin curved sabres |
+| Feel | Balanced; 3-hit chain | Slow, hyper-armoured swings that crush posture | Fast and fragile; 4-cut chain, longest roll |
+| Deflect | 180 ms shield snap | 140 ms haft deflect, efficient block | 220 ms dagger catch, weak block |
+| Special | **Oath Flame-Strike**: a burning 3 m lunge | **Earthsplitter**: leaping slam, a 5 m shockwave hits every foe | **Ember Step**: an untouchable 7 m dash that cuts all it passes |
+
+![Choose your oath](docs/screenshots/select.png)
+
 ## Combat
 
 Every melee strike is a timeline in four phases (`js/core/moves.js`):
@@ -40,7 +54,7 @@ Every melee strike is a timeline in four phases (`js/core/moves.js`):
 | Charged thrust: deep coil, blade glint at full charge, piercing lunge | hold `LMB`, release |
 | Quick thrust | `Shift` + `LMB` |
 | Rising counter-slash | attack out of a sprint or a roll |
-| Oath Flame-Strike | charged thrust when the Oath meter is full |
+| Class special | `F` when the Oath meter is at least half full |
 | Shield deflect (180 ms window) | tap `RMB` as the blow lands |
 | Riposte: a lunging stab through the guard | `LMB` within 0.9 s of a deflect, or on a kneeling foe |
 | Braced guard | hold `RMB` |
@@ -56,13 +70,14 @@ Shrines (an altar with a planted sword) restore life and flasks, set your return
 
 | | |
 |---|---|
-| `W A S D` | Move (`Shift` to sprint) |
+| `W A S D` | Move (`Shift` to sprint). The run cycle is stride-locked: knees fold on the swing leg, hips bob and counter-rotate against the shoulders, and legs swing sideways when you strafe while locked on |
 | Mouse, or arrow keys | Camera (click the game to capture the mouse) |
 | `LMB` / `J` | Attack (tap, hold, `Shift` +) |
 | `RMB` / `K` | Guard / deflect |
 | `Space` | Roll / backstep |
 | `Q` / middle click | Lock on |
 | `E` | Kindle, rest, take, kick, unlock |
+| `F` | Class special (half the Oath) |
 | `R` | Drink an Oath Flask |
 | `Esc` | Pause |
 | `?` | Guide: controls, glossary, tour |

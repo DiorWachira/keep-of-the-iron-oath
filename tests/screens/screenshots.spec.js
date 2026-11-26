@@ -20,6 +20,22 @@ test('title', async ({ page }) => {
   await page.screenshot({ path: `${OUT}/title.png` });
 });
 
+test('class select', async ({ page }) => {
+  await boot(page);
+  await page.locator('#start-btn').click();
+  await settle(page, 1800);
+  await page.screenshot({ path: `${OUT}/select.png` });
+});
+
+for (const cls of ['vanguard', 'duelist']) {
+  test(`${cls} portrait`, async ({ page }) => {
+    await boot(page);
+    await js(page, (c) => { const k = window.__keep; k.start(c); k.god(true); k.clearEnemies(); k.teleport(2, 0, 30, Math.PI); k.advance(0.5); document.getElementById('hud').style.visibility = 'hidden'; k.camera(0.35, 0.12, 2.6); k.pose('light1', 0); }, cls);
+    await settle(page, 1200);
+    await page.screenshot({ path: `${OUT}/${cls}.png` });
+  });
+}
+
 test('knight portrait', async ({ page }) => {
   await boot(page);
   await js(page, () => { const k = window.__keep; k.start(); k.god(true); k.clearEnemies(); k.teleport(2, 0, 30, Math.PI); k.advance(0.5); document.getElementById('hud').style.visibility = 'hidden'; k.camera(0.35, 0.12, 2.4); k.pose('guard'); });
@@ -96,6 +112,7 @@ test('guide pennon', async ({ page }) => {
 test('help drawer', async ({ page }) => {
   await boot(page);
   await page.locator('#start-btn').click();
+  await page.locator('#swear-btn').click();
   await settle(page, 800);
   await page.keyboard.press('Shift+Slash');
   await settle(page, 500);

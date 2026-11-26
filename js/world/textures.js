@@ -406,6 +406,69 @@ export function shieldFace() {
   return t;
 }
 
+/**
+ * Heraldic cape cloth: woven base, an embroidered border band, an optional
+ * emblem, ragged hem and holes (alpha-tested). Each class tunes the options.
+ * base / border: [r,g,b]; emblem: 'sword' | 'hammer' | 'ember' | null; tatter: 0..1.
+ */
+export function capeTexture({ base = [96, 14, 22], border = [150, 112, 48], emblem = 'sword', tatter = 0.5, fur = false, seed = 21 } = {}) {
+  const w = 256, h = 512;
+  const r = rng(seed);
+  const fbm = makeNoise(seed, 6);
+  const c = makeCanvas(w, h), ctx = c.getContext('2d');
+  const img = ctx.createImageData(w, h);
+  const holes = Array.from({ length: Math.round(16 * tatter) }, () => [r() * w, 80 + r() * (h - 160), 3 + r() * 10]);
+  const slits = Array.from({ length: Math.round(9 * tatter) }, () => [r() * w, 3 + r() * 5, 40 + r() * 120]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = (y * w + x) * 4;
+    const n = fbm(x / w, y / h);
+    const weave = ((x % 3 === 0) ^ (y % 4 === 0)) ? 0.92 : 1.0;
+    // Darker towards the hem, where rain and mud soak it.
+    let k = (0.62 + n * 0.5) * weave * (1 - (y / h) * 0.35);
+    let cr = base[0] * k, cg = base[1] * k, cb = base[2] * k;
+    // Embroidered border band near the sides and above the hem.
+    const edge = Math.min(x, w - 1 - x);
+    const band = (edge > 10 && edge < 22) || (y > h - 150 && y < h - 136);
+    if (border && band) {
+      const stitch = ((x + y) % 4 < 2) ? 1 : 0.72;
+      cr = border[0] * stitch * (0.7 + n * 0.4); cg = border[1] * stitch * (0.7 + n * 0.4); cb = border[2] * stitch * (0.7 + n * 0.4);
+    }
+    if (fur && y < 70) {
+      const f = 0.55 + fbm(x / w * 8, y / h * 2, 3) * 0.6;
+      cr = 46 * f; cg = 40 * f; cb = 34 * f;
+    }
+    let a = 255;
+    const hem = h - 12 - fbm(x / w * 3, 0.3, 3) * (40 + 90 * tatter);
+    if (y > hem) a = 0;
+    for (const [hx, hy, hr] of holes) if (Math.hypot(x - hx, (y - hy) * 0.8) < hr * (0.6 + n * 0.6)) a = 0;
+    for (const [sx, sw, sl] of slits) if (Math.abs(x - sx) < sw * (y / h) && y > h - sl - 12) a = 0;
+    img.data[i] = cr; img.data[i + 1] = cg; img.data[i + 2] = cb; img.data[i + 3] = a;
+  }
+  ctx.putImageData(img, 0, 0);
+  // Emblem, stitched in the border colour with a dark outline.
+  if (emblem && border) {
+    ctx.save();
+    ctx.translate(w / 2, h * 0.42);
+    ctx.fillStyle = `rgb(${border.join(',')})`;
+    ctx.strokeStyle = 'rgba(0,0,0,0.55)'; ctx.lineWidth = 3;
+    const shape = () => {
+      ctx.beginPath();
+      if (emblem === 'sword') {
+        ctx.rect(-6, -90, 12, 170); ctx.rect(-40, -55, 80, 12); ctx.arc(0, -100, 10, 0, Math.PI * 2);
+      } else if (emblem === 'hammer') {
+        ctx.rect(-6, -60, 12, 150); ctx.rect(-42, -90, 84, 40);
+      } else {
+        ctx.moveTo(0, -80); ctx.quadraticCurveTo(46, -10, 0, 70); ctx.quadraticCurveTo(-46, -10, 0, -80);
+      }
+    };
+    shape(); ctx.stroke(); shape(); ctx.fill();
+    ctx.restore();
+  }
+  const t = tex(c);
+  t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping;
+  return t;
+}
+
 /** Battle-worn blued plate: dark steel, grime in the hollows, rust blooms, bright edge scratches. */
 function wornPlate({ seed = 51, base = [104, 112, 126] } = {}) {
   const w = 256, h = 256;

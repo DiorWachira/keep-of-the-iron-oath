@@ -46,11 +46,11 @@ export function inArc(ax, az, fx, fz, tx, tz, range, arcCos, targetRadius = 0) {
 export function resolveIncoming(defender, attack) {
   if (defender.iframes) return { result: 'dodged', damage: 0, stamina: 0 };
   const front = facingDot(defender.x, defender.z, defender.fx, defender.fz, attack.fromX, attack.fromZ) >= FRONT_DOT;
-  if (front && attack.parryable !== false && defender.sinceParry <= PARRY_WINDOW) {
+  if (front && attack.parryable !== false && defender.sinceParry <= (defender.parryWindow ?? PARRY_WINDOW)) {
     return { result: 'parried', damage: 0, stamina: 0 };
   }
   if (front && defender.guarding && !attack.unblockable) {
-    const cost = attack.guardCost ?? attack.damage * 1.1;
+    const cost = (attack.guardCost ?? attack.damage * 1.1) * (defender.blockCost ?? 1);
     if (defender.stamina - cost <= 0) {
       return { result: 'guardbreak', damage: Math.round(attack.damage * 0.5), stamina: defender.stamina };
     }

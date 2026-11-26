@@ -4,11 +4,12 @@ import * as THREE from 'three';
 import { CollisionWorld } from './core/collision.js';
 import { resolveIncoming, HITSTOP_PARRY, HITSTOP_HIT, HITSTOP_CRIT, RIPOSTE_DAMAGE, facingDot } from './core/combat.js';
 import { Progress, BrazierGate, RuneLock, shuffledOrder } from './core/puzzles.js';
+import { CLASSES, CLASS_IDS, getClass, SPECIAL_COST } from './core/classes.js';
 import { buildMaterials } from './world/textures.js';
 import { buildCitadel, SANCTUM } from './world/citadelBuilder.js';
 import { Storm } from './world/weather.js';
 import { FlameField, Particles, Ribbon, Debris, LightPool, ImpactRings, GroundCracks } from './fx/effects.js';
-import { Knight } from './entities/knightPlayer.js';
+import { Knight, CLASS_ANIM } from './entities/knightPlayer.js';
 import { createEnemy, Vaelen, Projectiles, Shockwaves, Glints } from './entities/enemies.js';
 import { CombatCamera } from './camera/combatCamera.js';
 import { MedievalAudio } from './audio/medievalAudio.js';
@@ -71,7 +72,7 @@ class Game {
     this.clueLayout = { braziers: shuffledOrder(SEED + 11, RUNES), pillars: shuffledOrder(SEED + 23, RUNES) };
   }
 
-  freshEdges() { return { lmbPressed: false, lmbReleased: false, rmbPressed: false, dodgePressed: false, healPressed: false, interactPressed: false, lockPressed: false }; }
+  freshEdges() { return { lmbPressed: false, lmbReleased: false, rmbPressed: false, dodgePressed: false, healPressed: false, interactPressed: false, lockPressed: false, specialPressed: false }; }
 
   // ================================================================ boot
   async boot() {
@@ -189,6 +190,7 @@ class Game {
       dust: new Particles(s, LOWFX ? 300 : 700, { additive: false }),
     };
     this.ribbon = new Ribbon(s, 28);
+    this.ribbons = [this.ribbon, new Ribbon(s, 28)];
     this.rings = new ImpactRings(s, 10);
     this.cracks = new GroundCracks(s, 48);
     this.debris = new Debris(s, this.mats.stone, 140);
@@ -196,7 +198,11 @@ class Game {
     this.glints = new Glints(s);
     this.projectiles = new Projectiles(s);
     this.shockwaves = new Shockwaves(s);
-    this.knight = new Knight(s, this.mats);
+    let saved = 'knight';
+    try { saved = localStorage.getItem('keep.class') || 'knight'; } catch { /* ignore */ }
+    this.classId = getClass(params.get('class') || saved).id;
+    this.knight = new Knight(s, this.mats, this.classId);
+    this.applyClassFx();
     // A faint warm light carried with the knight keeps nearby foes readable in the dark.
     this.playerLight = new THREE.PointLight(0xffc48a, 7, 10, 1.6);
     s.add(this.playerLight);
@@ -247,19 +253,21 @@ class Game {
       onBoltHitEnemy: (e, b) => g.boltHit(e, b),
     };
     this.kctx = {
-      world: this.world, camYaw: 0, target: null, enemies: [], time: 0, ribbon: this.ribbon,
+      world: this.world, camYaw: 0, target: null, enemies: [], time: 0, ribbon: this.ribbon, ribbons: this.ribbons,
       findRiposte: (k) => g.findRiposte(k),
       onRiposteStart: (e) => { g.slowmo = { t: 0.6, scale: 0.35 }; g.camCtl.punch(-7); g.camCtl.shake(0.15); g.audio.telegraph(); },
       onSwing: (k, a) => g.audio.swing({ heavy: !!a.move.heavy, flame: !!a.move.flame, speed: a.stats.lunge / 1.5 }),
       onDeflect: (k) => g.audio.shieldBash(),
       onChargeStart: (k) => g.audio.chargeStart(),
       onChargeFull: (k) => { g.audio.chargeFull(); g.glints.spawn(k.bladeTip, _orGlint, 1.1); },
-      onSlamLand: (k) => g.slamLand(k),
+      onSlamLand: (k, a) => g.slamLand(k, a),
+      onSpecial: (k) => g.special(k),
+      onDashTrail: (k) => g.dashTrail(k),
       onSwingHit: (k, e, a) => g.swingHit(k, e, a),
       onDodge: (k) => g.dodgeFx(k),
       onHeal: (k) => { g.audio.drink(); g.fx.glow.burst(k.pos.x, k.pos.y + 1.2, k.pos.z, 24, 1.5, { life: 0.9, size: 0.1, r: 0.9, g: 0.25, b: 0.25, gravity: 1.5, drag: 1 }); },
       onFootstep: (k, surface) => g.footstep(k, surface),
-      onFlameTrail: (tip) => g.fx.glow.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5), 1, (Math.random() - 0.5), { life: 0.4, size: 0.22, r: 1, g: 0.55, b: 0.15, gravity: 2, drag: 1.5 }),
+      onFlameTrail: (tip, ember) => g.fx.glow.emit(tip.x, tip.y, tip.z, (Math.random() - 0.5), 1, (Math.random() - 0.5), { life: 0.4, size: ember ? 0.16 : 0.22, r: 1, g: ember ? 0.42 : 0.55, b: 0.15, gravity: 2, drag: 1.5 }),
     };
   }
 
@@ -412,7 +420,7 @@ class Game {
     const k = this.knight;
     if (!k.alive) return 'none';
     if (this.god) return 'dodged';
-    const def = { iframes: k.iframes, sinceParry: k.sinceParry, guarding: k.guarding, stamina: k.stamina.value, fx: k.facing.x, fz: k.facing.z, x: k.pos.x, z: k.pos.z };
+    const def = { iframes: k.iframes, sinceParry: k.sinceParry, guarding: k.guarding, stamina: k.stamina.value, fx: k.facing.x, fz: k.facing.z, x: k.pos.x, z: k.pos.z, parryWindow: k.def.stats.parryWindow, blockCost: k.def.stats.blockCost };
     const res = resolveIncoming(def, { fromX: att.pos.x, fromZ: att.pos.z, damage: atk.damage, guardCost: atk.guardCost, parryable: atk.parryable, unblockable: atk.unblockable });
     const sx = this.screenDir(att.pos);
     const pan = this.panOf(att.pos);
@@ -539,13 +547,56 @@ class Game {
     if (this.citadel.water.contains(_v.x, _v.z, e.pos.y)) this.citadel.water.addRipple(_v.x, _v.z, 2.5);
   }
 
-  slamLand(k) {
+  slamLand(k, a) {
+    if (a && a.move.quake) this.quake(k, a.move.quake);
     k.bladeTipWorld(_v);
     this.fx.dust.burst(_v.x, k.pos.y + 0.2, _v.z, 26, 4, { life: 1.0, size: 0.4, r: 0.45, g: 0.43, b: 0.4, a: 0.5, gravity: 0.5, drag: 2.5 });
     this.rings.spawn(_v2.set(_v.x, k.pos.y + 0.05, _v.z), 0xcfc6b4, { r0: 0.2, r1: 2.2, life: 0.35, flat: true });
     this.camCtl.shake(0.28, 0, -1);
     this.audio.heavyStep(0);
     if (k.surface === 'water') this.citadel.water.addRipple(_v.x, _v.z, 3);
+  }
+
+  /** Class special fired: flash, sound, and the oath spent. */
+  special(k) {
+    this.audio.chargeFull();
+    this.camCtl.punch(4);
+    this.hud.toast(`${k.def.special.name}`, 'oath', 1.4);
+    k.bladeTipWorld(_v);
+    this.glints.spawn(k.bladeTip, _orGlint, 1.6);
+  }
+
+  /** Earthsplitter: a radial quake that strikes every foe in range, and cracks pillars. */
+  quake(k, q) {
+    const c = _v.set(k.pos.x + k.facing.x * 1.2, k.pos.y, k.pos.z + k.facing.z * 1.2);
+    this.rings.spawn(_v2.set(c.x, c.y + 0.06, c.z), 0xd8a640, { r0: 0.4, r1: q.radius, life: 0.55, flat: true });
+    this.rings.spawn(_v2.set(c.x, c.y + 0.08, c.z), 0xcfc6b4, { r0: 0.2, r1: q.radius * 0.6, life: 0.4, flat: true });
+    this.fx.dust.burst(c.x, c.y + 0.3, c.z, 60, 7, { life: 1.6, size: 0.6, r: 0.45, g: 0.42, b: 0.38, a: 0.5, gravity: 0.6, drag: 2.2 });
+    for (let i = 0; i < 16; i++) this.debris.spawn(c.x + (Math.random() - 0.5) * 2, c.y + 0.2, c.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 6, 3 + Math.random() * 4, (Math.random() - 0.5) * 6, 0.12 + Math.random() * 0.2, c.y, 4);
+    this.audio.shockwave();
+    this.camCtl.shake(0.65, 0, -1);
+    this.hitstop = Math.max(this.hitstop, 0.09);
+    for (const e of this.allTargets()) {
+      if (!e.alive || Math.abs(e.pos.y - c.y) > 2.5) continue;
+      const d = Math.hypot(e.pos.x - c.x, e.pos.z - c.z);
+      if (d > q.radius + e.radius) continue;
+      const dir = new THREE.Vector3(e.pos.x - c.x, 0, e.pos.z - c.z).normalize();
+      const fall = 1 - Math.min(1, d / (q.radius + e.radius)) * 0.5;
+      e.takeHit({ damage: Math.round(q.damage * fall), posture: Math.round(q.posture * fall), heavy: true, dir }, this.ectx);
+    }
+    for (const pl of this.citadel.pillars) if (pl.alive && Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) < q.radius && Math.abs(pl.pos.y - c.y) < 2) this.pillarHit(pl);
+  }
+
+  /** Ember Step: a wake of embers and fading after-rings along the dash. */
+  dashTrail(k) {
+    for (let i = 0; i < 4; i++) this.fx.glow.emit(k.pos.x + (Math.random() - 0.5) * 0.6, k.pos.y + 0.3 + Math.random() * 1.4, k.pos.z + (Math.random() - 0.5) * 0.6, -k.facing.x * 2, 0.6, -k.facing.z * 2, { life: 0.7, size: 0.2, r: 1, g: 0.42, b: 0.12, gravity: 1, drag: 2 });
+    if (Math.random() < 0.3) this.rings.spawn(_v.set(k.pos.x, k.pos.y + 1, k.pos.z), 0xff7a2a, { r0: 0.2, r1: 0.9, life: 0.25 });
+  }
+
+  /** Ribbon colours and HUD proportions follow the class. */
+  applyClassFx() {
+    const rb = CLASS_ANIM[this.classId].ribbon;
+    for (const r of this.ribbons) r.setColors(new THREE.Color(...rb.tip), new THREE.Color(...rb.inner));
   }
 
   shockwave(b, p) {
@@ -637,8 +688,101 @@ class Game {
     this.refreshShield();
   }
 
+  // ---------------------------------------------------------------- class select
+  goSelect() {
+    this.guide.hideInvite();
+    this.audio.init();
+    this.audio.setMuted(this.audio.muted);
+    this.mode = 'select';
+    $('#title').hidden = true;
+    $('#select').hidden = false;
+    this.camCtl.orbit = null;
+    if (!this.preSelect) this.preSelect = { pos: this.knight.pos.clone(), yaw: this.knight.yaw };
+    this.previewT = 0;
+    this.renderCards();
+    this.selectClass(this.classId, false);
+    $(`.oath-card[data-class="${this.classId}"]`)?.focus();
+  }
+
+  renderCards() {
+    const wrap = $('#select-cards');
+    if (wrap.childElementCount) return;
+    const SIGIL = {
+      knight: '<path d="M22 6v34M14 14h16M22 40l-3 5h6z" stroke="#dcd8cf" stroke-width="3.2" fill="none"/>',
+      vanguard: '<path d="M22 14v30" stroke="#dcd8cf" stroke-width="3.2"/><rect x="11" y="7" width="22" height="10" fill="#dcd8cf"/>',
+      duelist: '<path d="M12 40C18 28 22 18 32 8M32 40C26 28 22 18 12 8" stroke="#dcd8cf" stroke-width="2.6" fill="none"/>',
+    };
+    for (const id of CLASS_IDS) {
+      const c = CLASSES[id];
+      const pips = (k, n) => `<dt>${k}</dt><dd>${[1, 2, 3, 4, 5].map((i) => `<span class="pip ${i <= n ? 'on ' + k.toLowerCase() : ''}"></span>`).join('')}</dd>`;
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'oath-card';
+      b.dataset.class = id;
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', 'false');
+      // Static class data from core/classes.js only (no user input).
+      b.innerHTML = `
+        <svg class="oath-card__sigil" viewBox="0 0 44 50" aria-hidden="true"><path d="M2 2h40v20c0 13-10 22-20 26C12 44 2 35 2 22z" fill="#16141b" stroke="#6d6672" stroke-width="2"/>${SIGIL[id]}</svg>
+        <p class="oath-card__name">${c.name}</p>
+        <p class="oath-card__epithet">${c.weapon}</p>
+        <p class="oath-card__blurb">${c.blurb}</p>
+        <dl class="oath-card__stats">${pips('Life', c.rating.life)}${pips('Stamina', c.rating.stamina)}${pips('Might', c.rating.might)}${pips('Speed', c.rating.speed)}</dl>
+        <p class="oath-card__special"><strong>${c.special.name}</strong>${c.special.desc}</p>
+        <span class="oath-card__deflect">Deflect window ${Math.round(c.stats.parryWindow * 1000)} ms</span>`;
+      b.addEventListener('click', () => this.selectClass(id));
+      b.addEventListener('dblclick', () => this.startGame());
+      wrap.append(b);
+    }
+  }
+
+  /** Swap the hero to a class (rebuilding the rig) and mark its card. */
+  selectClass(id, announce = true) {
+    const c = getClass(id);
+    if (c.id !== this.knight.classId) {
+      this.knight.setClass(c.id);
+      this.applyClassFx();
+      if (this.mode === 'select') this.placePreview();
+      if (announce) this.audio.ui();
+    }
+    this.classId = c.id;
+    try { localStorage.setItem('keep.class', c.id); } catch { /* ignore */ }
+    document.querySelectorAll('.oath-card').forEach((el) => el.setAttribute('aria-checked', String(el.dataset.class === c.id)));
+    this.hud.setPools(c);
+    $('#special .special__name').textContent = c.special.name;
+  }
+
+  placePreview() {
+    this.knight.teleport(new THREE.Vector3(3, 0, 31.5), Math.PI * 0.12);
+    this.knight.setState('move');
+  }
+
+  updatePreview(dt) {
+    const k = this.knight;
+    if (this.previewT === 0) this.placePreview();
+    this.previewT += dt;
+    // A slow sway rather than a full turntable keeps the front of the armour in view.
+    k.yaw = Math.PI * 0.12 + Math.sin(this.previewT * 0.45) * 0.55;
+    k.facing.set(Math.sin(k.yaw), 0, Math.cos(k.yaw));
+    k.guarding = false; k.sprinting = false; k.locoAmp = 0; k.ctxTime = this.previewT;
+    k.animate(dt, { time: this.previewT });
+    k.updateCloak(dt, this.storm.wind, this.storm.gust);
+    const cam = this.camera;
+    cam.position.set(k.pos.x + 0.9, k.pos.y + 1.5, k.pos.z + 3.9);
+    cam.lookAt(k.pos.x + 1.15, k.pos.y + 1.05, k.pos.z);
+    if (Math.abs(cam.fov - 42) > 0.01) { cam.fov = 42; cam.updateProjectionMatrix(); }
+  }
+
   startGame(warpTo = null) {
     if (this.mode === 'victory') this.newGame();
+    const fromSelect = this.mode === 'select';
+    $('#select').hidden = true;
+    if (fromSelect) {
+      this.mode = 'title';
+      if (this.preSelect && this.zone !== null) this.knight.teleport(this.preSelect.pos, this.preSelect.yaw);
+    }
+    this.preSelect = null;
+    this.camera.fov = 62; this.camera.updateProjectionMatrix();
     this.audio.init();
     this.audio.setMuted(this.audio.muted);
     this.guide.hideInvite();
@@ -695,7 +839,7 @@ class Game {
     this.lockTarget = null;
     this.deathT = null;
     $('#death').hidden = true;
-    this.ribbon.clear();
+    for (const r of this.ribbons) r.clear();
   }
 
   showVictory() {
@@ -709,6 +853,7 @@ class Game {
     $('#stat-parries').textContent = s.parries;
     $('#stat-deaths').textContent = s.deaths;
     $('#stat-kills').textContent = this.kills;
+    $('#victory-class').textContent = `Sworn as ${this.knight.def.name}.`;
     this.victoryShield.update({ battlements: 'fulfilled', crypt: 'fulfilled', armory: 'fulfilled', sanctum: 'fulfilled' }, null);
     $('#victory').hidden = false;
     this.audio.victory();
@@ -752,10 +897,19 @@ class Game {
       },
     });
     this.miniShield = createEscutcheon($('#mini-shield'));
+    this.hud.setPools(this.knight.def);
+    $('#special .special__name').textContent = this.knight.def.special.name;
     this.victoryShield = createEscutcheon($('#victory-shield'));
     this.refreshShield();
 
-    $('#start-btn').addEventListener('click', () => this.startGame());
+    $('#start-btn').addEventListener('click', () => this.goSelect());
+    $('#swear-btn').addEventListener('click', () => this.startGame());
+    $('#select-back').addEventListener('click', () => {
+      $('#select').hidden = true;
+      if (this.preSelect) { this.knight.teleport(this.preSelect.pos, this.preSelect.yaw); this.preSelect = null; }
+      this.camera.fov = 62; this.camera.updateProjectionMatrix();
+      this.goTitle();
+    });
     $('#again-btn').addEventListener('click', () => { this.newGame(); this.startGame(); });
     $('#title-help').addEventListener('click', () => this.help.open());
     $('#help-key').addEventListener('click', () => this.help.open());
@@ -837,9 +991,18 @@ class Game {
 
   bindInput() {
     const canvas = $('#scene');
-    const gameKey = (code) => ['ShiftLeft', 'ShiftRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyR', 'KeyQ', 'KeyJ', 'KeyK', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(code);
+    const gameKey = (code) => ['KeyF', 'ShiftLeft', 'ShiftRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyR', 'KeyQ', 'KeyJ', 'KeyK', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(code);
     window.addEventListener('keydown', (e) => {
       if (e.key === '?') { e.preventDefault(); this.help.toggle(); return; }
+      if (this.mode === 'select' && !this.help.isOpen) {
+        const i = CLASS_IDS.indexOf(this.classId);
+        const focusCard = () => $(`.oath-card[data-class="${this.classId}"]`)?.focus();
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); this.selectClass(CLASS_IDS[(i + 1) % CLASS_IDS.length]); focusCard(); }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); this.selectClass(CLASS_IDS[(i + CLASS_IDS.length - 1) % CLASS_IDS.length]); focusCard(); }
+        if (e.key === 'Enter' && !e.target.closest?.('#select-back')) { e.preventDefault(); this.startGame(); }
+        if (e.key === 'Escape') { e.preventDefault(); $('#select-back').click(); }
+        return;
+      }
       if (e.key === 'Escape') {
         if (this.help.isOpen || this.pauseDlg.open || this.guide.active) return;
         if (this.mode === 'playing') { e.preventDefault(); this.openPause(); }
@@ -854,6 +1017,7 @@ class Game {
       if (e.code === 'KeyE') E.interactPressed = true;
       if (e.code === 'KeyR') E.healPressed = true;
       if (e.code === 'KeyQ') E.lockPressed = true;
+      if (e.code === 'KeyF') E.specialPressed = true;
       if (e.code === 'KeyJ') { E.lmbPressed = true; this.mouseHeld.l = true; }
       if (e.code === 'KeyK') { E.rmbPressed = true; }
     });
@@ -1000,7 +1164,8 @@ class Game {
     if (b && (b.state !== 'dormant' || this.zone === 'sanctum') && b.root.visible) b.update(dt, ec);
 
     // Keep bodies apart.
-    const bodies = [k, ...this.enemies.filter((e) => e.alive)];
+    // An Ember Step passes through bodies.
+    const bodies = k.dashing ? this.enemies.filter((e) => e.alive) : [k, ...this.enemies.filter((e) => e.alive)];
     if (b && b.alive && b.state !== 'dormant') bodies.push(b);
     for (let i = 0; i < bodies.length; i++) for (let j = i + 1; j < bodies.length; j++) {
       const A = bodies[i], B = bodies[j];
@@ -1078,7 +1243,8 @@ class Game {
     const playing = this.mode === 'playing';
     const k = this.knight;
     this.camCtl.lungeFov = playing ? k.lungeNow : 0;
-    this.camCtl.update(realDt, k, playing ? this.lockTarget : null);
+    if (this.mode === 'select') this.updatePreview(realDt);
+    else this.camCtl.update(realDt, k, playing ? this.lockTarget : null);
     if (playing && !this.paused) {
       const r = (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0);
       const u = (this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0);
@@ -1114,7 +1280,7 @@ class Game {
     }
 
     // Ribbon fade.
-    this.ribbon.update(this.time);
+    for (const r of this.ribbons) r.update(this.time);
 
     // HUD.
     if (playing) this.updateHud(realDt);
@@ -1135,6 +1301,7 @@ class Game {
   updateHud(dt) {
     const k = this.knight, h = this.hud;
     h.vitals(k);
+    h.setSpecial(k.specialReady);
     h.objectives(this.progress.objectives());
     const it = this.promptItem;
     h.setPrompt(it && k.state === 'move' ? it.prompt() : null);
@@ -1156,7 +1323,7 @@ class Game {
     const g = this;
     return {
       state: () => ({
-        mode: g.mode, paused: g.paused, pauseReasons: [...g.pauseReasons], zone: g.zone, pos: g.knight.pos.toArray(), hp: g.knight.hp.value, flasks: g.knight.flasks,
+        mode: g.mode, cls: g.knight.classId, hpMax: g.knight.hp.max, paused: g.paused, pauseReasons: [...g.pauseReasons], zone: g.zone, pos: g.knight.pos.toArray(), hp: g.knight.hp.value, flasks: g.knight.flasks,
         stamina: g.knight.stamina.value, oath: g.knight.oath.value, knightState: g.knight.state,
         flags: { ...g.progress.flags }, checkpoint: g.progress.checkpoint,
         portcullisLift: g.citadel.portcullis.lift, portcullisOpen: g.citadel.portcullis.open,
@@ -1166,7 +1333,9 @@ class Game {
         stats: { ...g.knight.stats, kills: g.kills }, runeOrder: g.runeOrder.slice(), fps: g.fps,
         prompt: g.promptItem ? g.promptItem.prompt() : null,
       }),
-      start: () => g.startGame(),
+      start: (cls) => { if (cls) g.selectClass(cls, false); g.startGame(); },
+      select: () => g.goSelect(),
+      setClass: (cls) => g.selectClass(cls, false),
       warp: (z) => g.warp(z),
       teleport: (x, y, z, yaw) => { g.knight.teleport(new THREE.Vector3(x, y, z), yaw); g.camCtl.snapBehind(yaw ?? g.knight.yaw); },
       advance: (seconds) => { const n = Math.round(seconds / STEP); for (let i = 0; i < n; i++) g.simulate(STEP); return n; },
@@ -1188,13 +1357,21 @@ class Game {
       // Held inputs for tests: { lmb, rmb, keys: ['KeyW', 'ShiftLeft', ...] } replaces what is held.
       hold: ({ lmb = false, rmb = false, keys = [] } = {}) => { g.mouseHeld.l = lmb; g.mouseHeld.r = rmb; g.keys = new Set(keys); },
       act: (name, charge = 0) => g.knight.startAction(name, { charge }),
+      // Freeze the run cycle at a phase for review: amp 1 = run, sprint widens the stride.
+      gait: (phase, amp = 1, sprint = false, side = 0) => {
+        const k = g.knight;
+        k.setState('move'); k.action = null; k.guarding = false; k.sprinting = sprint;
+        k.locoAmp = amp; k.moveFwd = side ? 0 : 1; k.moveSide = side; k.walkPhase = phase;
+        k.animate(1, g.kctx); k.updateCloak(1 / 60, g.storm.wind, 0);
+        g.paused = true; g.pauseReasons.add('pose');
+      },
       respawnEnemies: () => g.spawnEnemies(),
       _game: g,
       // Freeze the knight at a move and normalised time (for pose review and screenshots).
       pose: (name, u, guard = false) => {
         const k = g.knight;
         k.setState('move'); k.action = null; k.stamina.fill();
-        if (name === 'guard') { k.guarding = true; for (let i = 0; i < 40; i++) { k.animate(1 / 60, g.kctx); } return; }
+        if (name === 'guard') { k.guarding = true; for (let i = 0; i < 40; i++) { k.animate(1 / 60, g.kctx); } g.paused = true; g.pauseReasons.add('pose'); return; }
         k.guarding = guard;
         for (let i = 0; i < 30; i++) k.animate(1 / 60, g.kctx);
         k.startAction(name, { charge: 1 });

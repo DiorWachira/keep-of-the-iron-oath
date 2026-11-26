@@ -58,6 +58,7 @@ test('help drawer opens with ? from the title and the game, and pauses play', as
   await page.keyboard.press('Escape');
   await expect(help).toBeHidden();
   await page.locator('#start-btn').click();
+  await page.locator('#swear-btn').click();
   await page.keyboard.press('Shift+Slash');
   await expect(help).toBeVisible();
   expect((await state(page)).paused).toBe(true);
@@ -91,6 +92,7 @@ test('escutcheon hero: hover reads the blazon, sealed wards stay sealed, click b
 test('pause, inspector warp, time scale and overlay', async ({ page }) => {
   await openGame(page);
   await page.locator('#start-btn').click();
+  await page.locator('#swear-btn').click();
   await page.keyboard.press('Escape');
   await expect(page.locator('#pause')).toBeVisible();
   await page.locator('[data-pause="resume"]').click();

@@ -39,6 +39,7 @@
           <span class="vial"></span><span class="vial"></span><span class="vial"></span>
           <span class="flasks__key"><kbd>R</kbd></span>
         </div>
+        <div class="special" id="special" aria-live="polite"><kbd>F</kbd><span class="special__name">Oath Flame-Strike</span></div>
       </div>
     </section>
 
@@ -121,6 +122,20 @@
     </figure>
   </main>
 
+  <!-- ============================== CLASS SELECT -->
+  <section id="select" class="screen select" hidden aria-labelledby="select-title">
+    <div class="select__panel">
+      <p class="title__kicker">Three oaths are sworn in this order</p>
+      <h2 id="select-title" class="select__title">Choose your oath</h2>
+      <div class="select__cards" role="radiogroup" aria-label="Class" id="select-cards"></div>
+      <div class="select__actions">
+        <button id="swear-btn" class="btn btn--oath" type="button">Swear the Oath</button>
+        <button id="select-back" class="btn btn--plain" type="button">Back</button>
+      </div>
+      <p class="select__hint"><kbd>←</kbd> <kbd>→</kbd> to compare, <kbd>Enter</kbd> to swear</p>
+    </div>
+  </section>
+
   <!-- ============================== DEATH / VICTORY -->
   <section id="death" class="screen death" hidden aria-live="assertive">
     <h2 class="death__title">Oath Broken</h2>
@@ -131,7 +146,7 @@
     <div class="victory__inner">
       <div id="victory-shield" class="shield-victory"></div>
       <div>
-        <p class="victory__kicker">Vaelen is ended. The lantern is dark.</p>
+        <p class="victory__kicker">Vaelen is ended. The lantern is dark. <span id="victory-class"></span></p>
         <h2 id="victory-title" class="victory__title">Oath Fulfilled</h2>
         <dl class="victory__stats">
           <div><dt>Time taken</dt><dd id="stat-time">0:00</dd></div>
@@ -184,11 +199,20 @@
             <tr><th scope="row"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></th><td>Turn the camera from the keyboard</td></tr>
             <tr><th scope="row"><kbd>Q</kbd> or <kbd>MMB</kbd></th><td>Lock on to the nearest foe; again to release</td></tr>
             <tr><th scope="row"><kbd>E</kbd></th><td>Kindle a brazier, rest at a shrine, take, kick or unlock</td></tr>
+            <tr><th scope="row"><kbd>F</kbd></th><td>Your class's special move, once the Oath is half full</td></tr>
             <tr><th scope="row"><kbd>R</kbd></th><td>Drink an Oath Flask</td></tr>
             <tr><th scope="row"><kbd>Esc</kbd></th><td>Pause (and release the mouse)</td></tr>
             <tr><th scope="row"><kbd>?</kbd></th><td>This guide</td></tr>
           </tbody>
         </table>
+      </section>
+      <section>
+        <h3>The three oaths</h3>
+        <dl class="glossary">
+          <dt>Knight of the Oath</dt><dd>Longsword and kite shield. Balanced, with a 180 ms shield deflect. <strong>F: Oath Flame-Strike</strong>, a burning three-metre lunge.</dd>
+          <dt>Ironbound Vanguard</dt><dd>Greathammer and heavy plate. Slow, but armoured swings can't be interrupted and every blow crushes posture. A tight 140 ms deflect. <strong>F: Earthsplitter</strong>, a leaping slam whose shockwave strikes every foe within five metres.</dd>
+          <dt>Ashen Duelist</dt><dd>Twin sabres. Fast and fragile: a four-cut chain, the longest roll and a forgiving 220 ms deflect, but a weak block. <strong>F: Ember Step</strong>, an untouchable dash that cuts everything it passes through.</dd>
+        </dl>
       </section>
       <section>
         <h3>How the Keep opens</h3>

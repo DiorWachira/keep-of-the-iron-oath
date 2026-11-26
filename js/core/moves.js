@@ -1,4 +1,4 @@
-// The knight's moveset as data. Every move runs on four phases in normalised
+// Move timing helpers. Every move runs on four phases in normalised
 // time u ∈ [0, 1]:
 //   A  anticipation   [0, a)     wind-up, counter-rotation, centre of gravity dips
 //   B  strike         [a, b)     hips lead, arm whips through, root-motion lunge, hit window
@@ -7,24 +7,10 @@
 // Inputs buffered during the move fire once the final 35% of recovery begins.
 // Pure module (no Three.js).
 
-export const MOVES = {
-  // 3-hit light chain.
-  light1: { kind: 'attack', label: 'Forehand cleave', dur: 0.64, a: 0.30, b: 0.45, stamina: 14, damage: 26, posture: 12, lunge: 1.5, hitstop: 0.055, chain: 'light2', swing: 1 },
-  light2: { kind: 'attack', label: 'Rising backhand', dur: 0.6, a: 0.26, b: 0.42, stamina: 14, damage: 28, posture: 14, lunge: 1.3, hitstop: 0.055, chain: 'light3', swing: -1 },
-  light3: { kind: 'attack', label: 'Overhand crush', dur: 1.0, a: 0.36, b: 0.5, stamina: 20, damage: 44, posture: 28, lunge: 2.0, hitstop: 0.085, heavy: true, leap: 0.38, chain: 'light1', swing: 0, slam: true },
-  // Charged heavy thrust (hold LMB, or Shift + LMB). Damage and reach grow with charge.
-  thrust: { kind: 'attack', label: 'Charged thrust', dur: 0.78, a: 0.12, b: 0.32, stamina: 24, damage: 46, posture: 34, lunge: 2.4, lungePerCharge: 1.4, damagePerCharge: 0.6, hitstop: 0.085, heavy: true, swing: 0 },
-  // Oath Flame-Strike: the thrust, ignited, when the Oath is full.
-  flame: { kind: 'attack', label: 'Oath Flame-Strike', dur: 0.86, a: 0.14, b: 0.36, stamina: 20, damage: 92, posture: 80, lunge: 3.0, hitstop: 0.085, heavy: true, swing: 0, flame: true },
-  // Rising slash out of a roll or a sprint.
-  rising: { kind: 'attack', label: 'Rising counter', dur: 0.7, a: 0.18, b: 0.38, stamina: 16, damage: 32, posture: 22, lunge: 2.2, hitstop: 0.055, swing: -1, chain: 'light2' },
-  // Riposte execution thrust after a parry, or on a posture-broken foe.
-  riposte: { kind: 'attack', label: 'Riposte', dur: 0.92, a: 0.3, b: 0.44, stamina: 0, damage: 70, posture: 60, lunge: 1.7, hitstop: 0.085, heavy: true, crit: true, swing: 0 },
-  // Shield bash / deflect snap: the parry window opens on the press.
-  parry: { kind: 'guard', label: 'Deflect', dur: 0.36, a: 0.1, b: 0.4, stamina: 0, lunge: 0.35 },
-  kindle: { kind: 'util', label: 'Kindle', dur: 0.82, a: 0.4, b: 0.5, fireAt: 0.48 },
-  heal: { kind: 'util', label: 'Drink', dur: 1.15, a: 0.45, b: 0.52, fireAt: 0.52 },
-};
+import { CLASSES } from './classes.js';
+
+/** The knight's moveset (kept as the default export point; other classes live in classes.js). */
+export const MOVES = CLASSES.knight.moves;
 
 export const CHAIN_FROM = 0.65;    // fraction of recovery after which a buffered input fires (final 35%)
 export const DODGE_CANCEL_FROM = 0.3;

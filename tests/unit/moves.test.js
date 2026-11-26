@@ -69,3 +69,39 @@ test('utility moves have finite stats (no NaN root motion)', () => {
     for (let t = 0; t < MOVES[name].dur; t += 0.05) assert.ok(Number.isFinite(lungeSpeed(MOVES[name], t, st.lunge)), name);
   }
 });
+
+import { CLASSES, CLASS_IDS, getClass } from '../../js/core/classes.js';
+import { resolveIncoming } from '../../js/core/combat.js';
+
+test('every class has a complete, well-formed moveset', () => {
+  const required = ['light1', 'light2', 'light3', 'thrust', 'rising', 'riposte', 'parry', 'special', 'kindle', 'heal'];
+  for (const id of CLASS_IDS) {
+    const c = CLASSES[id];
+    for (const r of required) assert.ok(c.moves[r], `${id}.${r}`);
+    for (const [name, m] of Object.entries(c.moves)) {
+      assert.ok(m.dur > 0 && m.a > 0 && m.a < m.b && m.b < 1, `${id}.${name} phases`);
+      if (m.chain) assert.ok(c.moves[m.chain], `${id}.${name} chains to a real move`);
+    }
+    assert.ok(c.moves[c.special.move], `${id} special exists`);
+    assert.ok(c.moves[c.quick.move], `${id} quick move exists`);
+    assert.ok(c.dodge.iEnd > c.dodge.iStart && c.dodge.iEnd < c.dodge.time, `${id} dodge i-frames inside the roll`);
+  }
+});
+
+test('classes feel different: windows, speed, life and chain length', () => {
+  const k = CLASSES.knight, v = CLASSES.vanguard, d = CLASSES.duelist;
+  assert.ok(d.stats.parryWindow > k.stats.parryWindow && k.stats.parryWindow > v.stats.parryWindow);
+  assert.ok(d.stats.run > k.stats.run && k.stats.run > v.stats.run);
+  assert.ok(v.stats.hp > k.stats.hp && k.stats.hp > d.stats.hp);
+  assert.equal(d.moves.light3.chain, 'light4', 'the duelist chains four cuts');
+  assert.ok(v.moves.special.quake && d.moves.special.dash && k.moves.special.flame);
+  assert.equal(getClass('nope').id, 'knight');
+});
+
+test('deflect window and block cost follow the defender', () => {
+  const base = { iframes: false, guarding: true, stamina: 100, fx: 0, fz: 1, x: 0, z: 0 };
+  const strike = { fromX: 0, fromZ: 2, damage: 30, guardCost: 25, parryable: true };
+  assert.equal(resolveIncoming({ ...base, sinceParry: 0.2, parryWindow: 0.22 }, strike).result, 'parried');
+  assert.equal(resolveIncoming({ ...base, sinceParry: 0.15, parryWindow: 0.14 }, strike).result, 'blocked');
+  assert.equal(resolveIncoming({ ...base, sinceParry: 9, blockCost: 1.6 }, strike).stamina, 40);
+});

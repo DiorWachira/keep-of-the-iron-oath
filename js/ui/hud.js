@@ -21,6 +21,7 @@ export class Hud {
     this.veil = $('#damage-veil');
     this.flash = $('#parry-flash');
     this.lockHint = $('#lock-hint');
+    this.special = $('#special');
     this.last = {};
     this.veilLevel = 0;
     this.bannerT = 0;
@@ -103,6 +104,15 @@ export class Hud {
       this.set('tPost', Math.round(t.posture.ratio * 100), (v) => { this.targetPosture.style.transform = `scaleX(${v / 100})`; });
     }
   }
+
+  /** Bar lengths follow each class's pools, Souls-style: more life, a longer bar. */
+  setPools(cls) {
+    this.hp.style.setProperty('--w', `${Math.round(cls.stats.hp * 3)}px`);
+    this.st.style.setProperty('--w', `${Math.round(cls.stats.stamina * 2.1)}px`);
+    this.last = {};
+  }
+
+  setSpecial(ready) { this.set('special', ready, (v) => { this.special.classList.toggle('is-ready', v); }); }
 
   setCrit(label) {
     this.set('crit', label || '', (v) => {
