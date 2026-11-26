@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#0d0c10">
+  <meta name="description" content="A lone oath-bound knight storms a citadel in a thunderstorm. Third-person castle siege and dungeon crawl with timed parries, built in Three.js with no external assets.">
+  <title>Keep of the Iron Oath</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 36'%3E%3Cpath d='M2 2h28v14c0 9-7 15-14 18C9 31 2 25 2 16z' fill='%230d0c10' stroke='%23d8a640' stroke-width='2'/%3E%3Cpath d='M16 6v20M11 11h10' stroke='%23dcd8cf' stroke-width='2.4'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="css/styles.css">
+  <script type="importmap">
+    { "imports": { "three": "https://esm.sh/three@0.187.0" } }
+  </script>
+</head>
+<body>
+  <a class="skip" href="#start-btn">Skip to Take the Oath</a>
+  <canvas id="scene" aria-label="The citadel in the storm" tabindex="-1"></canvas>
+
+  <div id="damage-veil" class="damage-veil" aria-hidden="true"></div>
+  <div id="parry-flash" class="parry-flash" aria-hidden="true"></div>
+  <div id="centre-anchor" class="centre-anchor" aria-hidden="true"></div>
+
+  <!-- ============================== HUD -->
+  <div id="hud" class="hud" hidden>
+    <section class="vitals" aria-label="The knight">
+      <figure class="mini-shield" id="mini-shield" aria-label="Wards of the Keep"></figure>
+      <div class="vitals__bars">
+        <div class="fess fess--gules" id="bar-hp" role="meter" aria-label="Life" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <span class="fess__ghost"></span><span class="fess__fill"></span>
+        </div>
+        <div class="fess fess--vert fess--short" id="bar-st" role="meter" aria-label="Stamina" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+          <span class="fess__fill"></span>
+        </div>
+        <div class="fess fess--or fess--short" id="bar-oath" role="meter" aria-label="Oath" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+          <span class="fess__fill"></span>
+        </div>
+        <div class="flasks" id="flasks" role="img" aria-label="3 Oath Flasks">
+          <span class="vial"></span><span class="vial"></span><span class="vial"></span>
+          <span class="flasks__key"><kbd>R</kbd></span>
+        </div>
+      </div>
+    </section>
+
+    <section class="roll" id="objectives" aria-label="Oaths sworn">
+      <h2 class="roll__title">Oaths sworn</h2>
+      <ol class="roll__list"></ol>
+    </section>
+
+    <div id="prompt" class="prompt" hidden><kbd>E</kbd><span class="prompt__text"></span></div>
+
+    <section id="boss" class="boss" hidden aria-label="Boss">
+      <p class="boss__name">Vaelen, the Corrupted Warden</p>
+      <div class="fess fess--gules fess--boss" id="boss-hp" role="meter" aria-label="Vaelen's life" aria-valuemin="0" aria-valuemax="100" aria-valuenow="100">
+        <span class="fess__ghost"></span><span class="fess__fill"></span>
+      </div>
+      <div class="posture" id="boss-posture" role="meter" aria-label="Vaelen's posture" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span class="posture__fill"></span></div>
+    </section>
+
+    <div id="target" class="target" hidden aria-hidden="true">
+      <span class="target__name"></span>
+      <span class="target__hp"><span></span></span>
+      <span class="target__posture"><span></span></span>
+    </div>
+    <div id="reticle" class="reticle" hidden aria-hidden="true"><span></span></div>
+    <div id="crit-prompt" class="crit-prompt" hidden>Critical strike <kbd>LMB</kbd></div>
+
+    <div id="banner" class="banner" aria-live="polite"><p class="banner__sub"></p><p class="banner__title"></p></div>
+    <div id="toast" class="toast" role="status" aria-live="polite"></div>
+    <p class="lock-hint" id="lock-hint">Click to take control</p>
+
+    <button id="help-key" class="keycap-btn" type="button" aria-keyshortcuts="Shift+/" aria-haspopup="dialog">Guide <kbd>?</kbd></button>
+  </div>
+
+  <!-- ============================== INSPECTOR -->
+  <aside id="inspector" class="inspector" hidden aria-label="Citadel Inspector">
+    <button id="inspector-toggle" class="inspector__toggle" type="button" aria-expanded="false" aria-controls="inspector-panel">Citadel Inspector</button>
+    <div id="inspector-panel" class="inspector__panel" hidden>
+      <fieldset>
+        <legend>Time</legend>
+        <label><input type="radio" name="timescale" value="0.25"> 0.25× slow</label>
+        <label><input type="radio" name="timescale" value="1" checked> 1.0× normal</label>
+      </fieldset>
+      <fieldset>
+        <legend>Overlay</legend>
+        <label><input type="checkbox" id="opt-hitbox"> Hitboxes and nav floors</label>
+        <label><input type="checkbox" id="opt-mute"> Mute audio</label>
+      </fieldset>
+      <fieldset class="warp">
+        <legend>Warp to ward</legend>
+        <button type="button" data-warp="battlements">Battlements</button>
+        <button type="button" data-warp="crypt">Crypts</button>
+        <button type="button" data-warp="armory">Armory</button>
+        <button type="button" data-warp="sanctum">Warden</button>
+      </fieldset>
+      <dl class="inspector__stats">
+        <dt>Frame</dt><dd id="ins-fps">0 fps</dd>
+        <dt>Ward</dt><dd id="ins-zone">—</dd>
+        <dt>Position</dt><dd id="ins-pos">0, 0, 0</dd>
+      </dl>
+    </div>
+  </aside>
+
+  <!-- ============================== TITLE -->
+  <main id="title" class="screen title">
+    <div class="title__copy">
+      <p class="title__kicker">A vigil in four wards</p>
+      <h1 class="title__name">Keep of the <span>Iron Oath</span></h1>
+      <p class="title__lede">The Warden swore to keep this citadel. Something in his lantern kept him instead. You climb the storm-lashed walls alone, sworn to end him.</p>
+      <div class="title__actions">
+        <button id="start-btn" class="btn btn--oath" type="button">Take the Oath</button>
+        <button id="title-help" class="btn btn--plain" type="button" aria-haspopup="dialog">Guide and controls</button>
+      </div>
+      <p class="title__device" id="device-note">This vigil needs a keyboard and mouse.</p>
+    </div>
+    <figure class="title__shield">
+      <div id="title-shield" class="shield-hero"></div>
+      <figcaption id="shield-readout" class="readout" aria-live="polite">
+        <strong>The Four Wards, quartered.</strong> Hover or focus a ward to read its blazon. The quarter you stand in is outlined; a fulfilled ward turns gold.
+      </figcaption>
+    </figure>
+  </main>
+
+  <!-- ============================== DEATH / VICTORY -->
+  <section id="death" class="screen death" hidden aria-live="assertive">
+    <h2 class="death__title">Oath Broken</h2>
+    <p class="death__sub">You rise again at the <span id="death-shrine">Shrine of the Ramparts</span>.</p>
+  </section>
+
+  <section id="victory" class="screen victory" hidden aria-labelledby="victory-title">
+    <div class="victory__inner">
+      <div id="victory-shield" class="shield-victory"></div>
+      <div>
+        <p class="victory__kicker">Vaelen is ended. The lantern is dark.</p>
+        <h2 id="victory-title" class="victory__title">Oath Fulfilled</h2>
+        <dl class="victory__stats">
+          <div><dt>Time taken</dt><dd id="stat-time">0:00</dd></div>
+          <div><dt>Parries landed</dt><dd id="stat-parries">0</dd></div>
+          <div><dt>Deaths</dt><dd id="stat-deaths">0</dd></div>
+          <div><dt>Foes ended</dt><dd id="stat-kills">0</dd></div>
+        </dl>
+        <button id="again-btn" class="btn btn--oath" type="button">Play again</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- ============================== PAUSE -->
+  <dialog id="pause" class="pause" aria-labelledby="pause-title">
+    <h2 id="pause-title">The vigil waits</h2>
+    <div class="pause__actions">
+      <button type="button" class="btn btn--oath" data-pause="resume">Resume</button>
+      <button type="button" class="btn btn--plain" data-pause="help">Guide and controls</button>
+      <button type="button" class="btn btn--plain" data-pause="shrine">Return to last shrine</button>
+      <button type="button" class="btn btn--plain" data-pause="title">Leave to title</button>
+    </div>
+  </dialog>
+
+  <!-- ============================== HELP DRAWER -->
+  <dialog id="help" class="drawer" aria-labelledby="help-title">
+    <header class="drawer__head">
+      <h2 id="help-title">The Herald's Guide</h2>
+      <button type="button" class="icon-btn" data-help="close" aria-label="Close guide">×</button>
+    </header>
+    <div class="drawer__body">
+      <section>
+        <h3>Walkthrough</h3>
+        <div class="drawer__row">
+          <button type="button" class="btn btn--oath" data-help="tour">Start the full tour</button>
+          <button type="button" class="btn btn--plain" data-help="tour-screen">Tour this screen</button>
+        </div>
+      </section>
+      <section>
+        <h3>Controls</h3>
+        <table class="keys">
+          <tbody>
+            <tr><th scope="row"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></th><td>Move</td></tr>
+            <tr><th scope="row">Mouse</th><td>Turn the camera (click the game to capture the mouse)</td></tr>
+            <tr><th scope="row"><kbd>LMB</kbd> or <kbd>J</kbd></th><td>Tap, tap, tap: forehand cleave, rising backhand, overhand crush</td></tr>
+            <tr><th scope="row">Hold <kbd>LMB</kbd></th><td>Coil and charge a piercing thrust; release to lunge. A full Oath turns it into a Flame-Strike</td></tr>
+            <tr><th scope="row"><kbd>Shift</kbd> + <kbd>LMB</kbd></th><td>A quick thrust without charging</td></tr>
+            <tr><th scope="row"><kbd>Shift</kbd></th><td>Sprint while moving. Attack out of a sprint or a roll for a rising counter-slash</td></tr>
+            <tr><th scope="row"><kbd>RMB</kbd> or <kbd>K</kbd></th><td>Hold to brace behind the shield. Tap as a blow lands to deflect (180 ms), then <kbd>LMB</kbd> to riposte</td></tr>
+            <tr><th scope="row"><kbd>Space</kbd></th><td>Dodge roll while moving (invulnerable mid-roll); a backstep when standing</td></tr>
+            <tr><th scope="row"><kbd>←</kbd><kbd>→</kbd><kbd>↑</kbd><kbd>↓</kbd></th><td>Turn the camera from the keyboard</td></tr>
+            <tr><th scope="row"><kbd>Q</kbd> or <kbd>MMB</kbd></th><td>Lock on to the nearest foe; again to release</td></tr>
+            <tr><th scope="row"><kbd>E</kbd></th><td>Kindle a brazier, rest at a shrine, take, kick or unlock</td></tr>
+            <tr><th scope="row"><kbd>R</kbd></th><td>Drink an Oath Flask</td></tr>
+            <tr><th scope="row"><kbd>Esc</kbd></th><td>Pause (and release the mouse)</td></tr>
+            <tr><th scope="row"><kbd>?</kbd></th><td>This guide</td></tr>
+          </tbody>
+        </table>
+      </section>
+      <section>
+        <h3>How the Keep opens</h3>
+        <ol class="pipeline">
+          <li><strong>Twin beacons</strong> on the west and east watchtowers raise the main portcullis.</li>
+          <li><strong>The Flooded Crypts</strong>, west of the gatehouse, hold the Warden's Gate key. Their far stair lets you kick down a drawbridge back to the first shrine.</li>
+          <li><strong>The Warden's Gate</strong>, east of the gatehouse, opens with that key onto the Armory.</li>
+          <li><strong>Three rune braziers</strong> must burn in the order carved on the pillars: count the notches.</li>
+          <li><strong>The newel stair</strong> climbs to the High Sanctum, where Vaelen waits.</li>
+        </ol>
+      </section>
+      <section>
+        <h3>Glossary</h3>
+        <dl class="glossary">
+          <dt><span class="swatch swatch--or"></span>Deflect</dt><dd>A shield snap timed to the blow. A gold glint means the blow can be deflected. Deflects fill the foe's posture and your Oath, and open a riposte.</dd>
+          <dt><span class="swatch swatch--gules"></span>Crimson glint</dt><dd>This blow cannot be parried or blocked. Roll through it.</dd>
+          <dt>Riposte</dt><dd>For a moment after a clean deflect, your next attack is a lunging stab through the foe's guard. On a kneeling foe it becomes a critical.</dd>
+          <dt>Posture</dt><dd>The gold bar under a foe. Fill it and they drop to a knee: strike then for a critical.</dd>
+          <dt><span class="swatch swatch--or"></span>Oath</dt><dd>Your gold meter. When full, the visor burns and a held attack becomes a Flame-Strike.</dd>
+          <dt><span class="swatch swatch--gules"></span>Oath Flask</dt><dd>Restores life. You carry three. Shrines refill them.</dd>
+          <dt>Shrine</dt><dd>An altar with a planted sword. Rest to refill life and flasks and set your return point. Foes return when you rest; opened gates stay open.</dd>
+          <dt><span class="swatch swatch--azure"></span>Soul bolt</dt><dd>A wraith's slow missile. Parry it to send it back.</dd>
+          <dt>Tinctures</dt><dd>Every colour here means one thing: red is life, green stamina, gold the Oath, blue the spectral, purple corruption. Each bar also carries its heraldic hatching.</dd>
+        </dl>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- ============================== GUIDE -->
+  <div id="guide-invite" class="invite" role="dialog" aria-labelledby="invite-title" aria-describedby="invite-body" hidden>
+    <p id="invite-title" class="invite__title">A herald offers to walk with you</p>
+    <p id="invite-body" class="invite__body">Twelve short stops: the map, your bars, the parry and where to find help. You can stop at any point.</p>
+    <div class="invite__actions">
+      <button type="button" class="btn btn--oath" data-invite="start">Start the tour</button>
+      <button type="button" class="btn btn--plain" data-invite="later">Not now</button>
+    </div>
+  </div>
+  <div id="coach" class="coach" hidden>
+    <div class="coach__hole" aria-hidden="true"></div>
+    <svg class="coach__lance" aria-hidden="true"><line x1="0" y1="0" x2="0" y2="0"/><rect width="10" height="10" transform="rotate(45)"/></svg>
+    <div class="coach__card" role="dialog" aria-modal="false" aria-labelledby="coach-title" aria-describedby="coach-body" tabindex="-1">
+      <div class="coach__pennon"><span class="coach__count" id="coach-count">1 / 12</span><span id="coach-title" class="coach__title"></span></div>
+      <p id="coach-body" class="coach__body"></p>
+      <div class="coach__progress" aria-hidden="true"><span></span></div>
+      <div class="coach__actions">
+        <button type="button" class="btn btn--plain btn--small" data-coach="back">Back</button>
+        <button type="button" class="btn btn--oath btn--small" data-coach="next">Next</button>
+      </div>
+      <button type="button" class="icon-btn coach__close" data-coach="close" aria-label="End the tour">×</button>
+    </div>
+    <p class="sr-only" id="coach-live" aria-live="polite"></p>
+  </div>
+
+  <!-- ============================== LOADING / FAULT -->
+  <div id="loading" class="screen loading" role="status" aria-live="polite">
+    <p class="loading__title">Raising the citadel</p>
+    <ol class="loading__steps" id="loading-steps"></ol>
+  </div>
+  <div id="fault" class="screen fault" hidden role="alert">
+    <h2>The storm took the signal</h2>
+    <p id="fault-msg">The game could not start.</p>
+    <button type="button" class="btn btn--oath" onclick="location.reload()">Try again</button>
+  </div>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>
