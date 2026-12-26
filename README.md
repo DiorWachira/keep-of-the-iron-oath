@@ -86,6 +86,21 @@ Shrines (an altar with a planted sword) restore life and flasks, set your return
 | `Esc` | Pause |
 | `?` | Guide: controls, glossary, tour |
 
+### Standard gamepad
+
+In a secure context, press and release a button to let the browser detect the pad. Centre both sticks and release the buttons after reconnecting, resuming or returning to the tab. The first connected pad with the browser's standard mapping uses these controls:
+
+| Input | Action |
+|---|---|
+| Left stick / right stick | Move / turn the camera. Click the right stick to toggle lock-on |
+| `RT` | Tap to strike or chain attacks. Hold to charge and release to lunge |
+| `LT` | Hold to guard or tap to deflect. Follow a deflect with `RT` to riposte |
+| `LB` | Hold to sprint. `LB` + `RT` at rest makes a quick thrust. Attack from a sprint or roll for a rising counter |
+| `B` | Roll while moving or backstep at rest |
+| `A` / `X` / `Y` | Interact / drink an Oath Flask / use the class special |
+| `Menu` / `View` | Pause or resume / open or close the guide |
+| D-pad | Choose a class or menu item, or scroll the guide. `A` starts and confirms, `B` goes back |
+
 The **Citadel Inspector** (top right) slows time to 0.25×, draws every collider and floor patch, warps between wards and mutes audio.
 
 ## Design: "Tinctures"
@@ -158,7 +173,7 @@ docs/                      PLAN, DESIGN, ADRs, screenshots
 
 ## Known gaps
 
-- Keyboard and mouse only. There is no gamepad or touch support yet (tracked in issues), and the title screen says so on touch devices.
+- No touch controls yet. Use a keyboard and mouse or a standard gamepad.
 - No save between sessions. A reload starts a new vigil (and reshuffles the rune order).
 - The game is dark-only by design. A light theme would fight a night storm.
 - WebGL is required. Without it the page shows a themed fault screen.
