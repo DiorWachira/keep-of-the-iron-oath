@@ -469,10 +469,17 @@ export class Knight {
       else if (this.lmbDown) {
         this.lmbDown = false;
         if (this.state === 'move' || this.state === 'blockstun') this.startAction('light1');
-        else if (this.state === 'action' && act.move.kind === 'attack') this.queued = act.move.chain || 'light1';
+        // A deflect on this same tick may have replaced the previous action.
+        else if (this.attack) this.queued = this.attack.chain || 'light1';
       }
     }
     if (input.healPressed && this.state === 'move' && this.flasks > 0 && this.hp.value < this.hp.max) this.startAction('heal');
+  }
+
+  // Losing the input device is not a deliberate trigger release.
+  cancelAttackInput() {
+    this.lmbDown = false;
+    if (this.state === 'charge') { this.charge = 0; this.setState('move'); }
   }
 
   releaseCharge() {

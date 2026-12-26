@@ -1,6 +1,7 @@
 // Keep of the Iron Oath: boot, fixed-timestep loop, hit-stop controller,
 // game state machine, combat director, interactions, inspector and HUD glue.
 import * as THREE from 'three';
+import { readGamepad } from './core/gamepad.js';
 import { CollisionWorld } from './core/collision.js';
 import { resolveIncoming, HITSTOP_PARRY, HITSTOP_HIT, HITSTOP_CRIT, RIPOSTE_DAMAGE, facingDot } from './core/combat.js';
 import { Progress, BrazierGate, RuneLock, shuffledOrder } from './core/puzzles.js';
@@ -52,6 +53,8 @@ class Game {
     this.slowmo = null;
     this.acc = 0;
     this.keys = new Set();
+    this.pad = null;
+    this.padEdges = {};
     this.edges = this.freshEdges();
     this.mouseHeld = { l: false, r: false };
     this.lockTarget = null;
@@ -787,6 +790,7 @@ class Game {
     this.audio.setMuted(this.audio.muted);
     this.guide.hideInvite();
     const fromTitle = this.mode === 'title';
+    this.resetPad();
     this.mode = 'playing';
     $('#title').hidden = true;
     $('#victory').hidden = true;
@@ -873,6 +877,7 @@ class Game {
   setPaused(reason, on) {
     if (on) this.pauseReasons.add(reason); else this.pauseReasons.delete(reason);
     this.paused = this.pauseReasons.size > 0;
+    this.resetPad();
   }
 
   openPause() {
@@ -989,16 +994,71 @@ class Game {
     this.miniShield.update(states, this.zone);
   }
 
+  cycleClass(direction) {
+    const i = CLASS_IDS.indexOf(this.classId);
+    this.selectClass(CLASS_IDS[(i + direction + CLASS_IDS.length) % CLASS_IDS.length]);
+    $(`.oath-card[data-class="${this.classId}"]`)?.focus();
+  }
+
+  resetPad() {
+    if (!this.mouseHeld.l && (this.pad?.attack || this.pad?.edges?.lmbReleased || this.padEdges.lmbReleased)) {
+      this.knight.cancelAttackInput();
+    }
+    this.pad = null;
+    this.padEdges = {};
+  }
+
+  pollGamepad() {
+    if (this.blurred || document.hidden) return;
+    let pads;
+    try { pads = navigator.getGamepads?.(); } catch { /* Gamepad access can be denied. */ }
+    const p = readGamepad(pads, this.pad);
+    if (this.pad && this.pad.index !== p?.index) this.resetPad();
+    this.pad = p;
+    if (!p) { this.hud.setGamepad(false); return; }
+    if (p.waiting || p.active) this.hud.setGamepad(true);
+    if (p.waiting || (!p.active && !p.edges.lmbReleased)) return;
+
+    if (this.guide.active) {
+      if (p.back) this.guide.close();
+      else if (p.confirm || p.direction > 0) this.guide.nextBtn.click();
+      else if (p.direction < 0) this.guide.back();
+    } else if (this.help.isOpen) {
+      if (p.guide || p.back) this.help.close();
+      else if (p.direction) this.help.dialog.scrollBy(0, p.direction * 180);
+    } else if (this.pauseDlg.open) {
+      const items = [...this.pauseDlg.querySelectorAll('[data-pause]')];
+      const i = items.indexOf(document.activeElement);
+      if (p.pause || p.back) this.pauseDlg.close();
+      else if (p.direction) items[(i + p.direction + items.length) % items.length].focus();
+      else if (p.confirm) items[i]?.click();
+    } else if (p.guide) {
+      this.help.open();
+      this.help.dialog.scrollTop = 0;
+    } else if (this.mode === 'title') {
+      if (p.confirm) this.goSelect();
+    } else if (this.mode === 'select') {
+      if (p.back) $('#select-back').click();
+      else if (p.direction) this.cycleClass(p.direction);
+      else if (p.confirm) this.startGame();
+    } else if (this.mode === 'victory') {
+      if (p.confirm) $('#again-btn').click();
+    } else if (this.mode === 'playing' && !this.paused) {
+      if (p.pause) this.openPause();
+      // A short tap may span two frames without a physics tick (hit-stop).
+      else Object.assign(this.padEdges, p.edges);
+    }
+  }
+
   bindInput() {
     const canvas = $('#scene');
     const gameKey = (code) => ['KeyF', 'ShiftLeft', 'ShiftRight', 'KeyW', 'KeyA', 'KeyS', 'KeyD', 'Space', 'KeyE', 'KeyR', 'KeyQ', 'KeyJ', 'KeyK', 'ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(code);
     window.addEventListener('keydown', (e) => {
+      this.hud.setGamepad(false);
       if (e.key === '?') { e.preventDefault(); this.help.toggle(); return; }
       if (this.mode === 'select' && !this.help.isOpen) {
-        const i = CLASS_IDS.indexOf(this.classId);
-        const focusCard = () => $(`.oath-card[data-class="${this.classId}"]`)?.focus();
-        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); this.selectClass(CLASS_IDS[(i + 1) % CLASS_IDS.length]); focusCard(); }
-        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); this.selectClass(CLASS_IDS[(i + CLASS_IDS.length - 1) % CLASS_IDS.length]); focusCard(); }
+        if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); this.cycleClass(1); }
+        if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); this.cycleClass(-1); }
         if (e.key === 'Enter' && !e.target.closest?.('#select-back')) { e.preventDefault(); this.startGame(); }
         if (e.key === 'Escape') { e.preventDefault(); $('#select-back').click(); }
         return;
@@ -1025,10 +1085,23 @@ class Game {
       this.keys.delete(e.code);
       if (e.code === 'KeyJ') { this.edges.lmbReleased = true; this.mouseHeld.l = false; }
     });
-    window.addEventListener('blur', () => { this.keys.clear(); this.mouseHeld.l = this.mouseHeld.r = false; });
-    document.addEventListener('visibilitychange', () => { if (document.hidden) this.openPause(); });
+    window.addEventListener('gamepaddisconnected', (e) => {
+      if (e.gamepad.index === this.pad?.index) this.resetPad();
+    });
+    window.addEventListener('blur', () => {
+      this.blurred = true;
+      this.keys.clear(); this.mouseHeld.l = this.mouseHeld.r = false;
+      this.edges = this.freshEdges();
+      this.resetPad();
+      this.knight.cancelAttackInput();
+    });
+    window.addEventListener('focus', () => { this.blurred = false; });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) { this.resetPad(); this.openPause(); }
+    });
     canvas.addEventListener('contextmenu', (e) => e.preventDefault());
     canvas.addEventListener('mousedown', (e) => {
+      this.hud.setGamepad(false);
       if (this.mode !== 'playing' || this.paused) return;
       if (!document.pointerLockElement && !this.lockUnavailable) {
         const p = canvas.requestPointerLock?.();
@@ -1050,20 +1123,24 @@ class Game {
     });
     window.addEventListener('mousemove', (e) => {
       if (this.mode !== 'playing' || this.paused || !document.pointerLockElement) return;
+      this.hud.setGamepad(false);
       this.camCtl.addMouse(e.movementX, e.movementY, !!this.lockTarget);
     });
   }
 
   collectInput() {
-    const K = this.keys;
+    const K = this.keys, p = this.pad;
     const inp = {
-      x: (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0),
-      y: (K.has('KeyW') ? 1 : 0) - (K.has('KeyS') ? 1 : 0),
-      ...this.edges,
-      rmbHeld: this.mouseHeld.r || K.has('KeyK'),
-      lmbHeld: this.mouseHeld.l,
-      sprint: K.has('ShiftLeft') || K.has('ShiftRight'),
+      x: (p?.x || 0) + (K.has('KeyD') ? 1 : 0) - (K.has('KeyA') ? 1 : 0),
+      y: (p?.y || 0) + (K.has('KeyW') ? 1 : 0) - (K.has('KeyS') ? 1 : 0),
+      ...this.edges, ...this.padEdges,
+      rmbHeld: this.mouseHeld.r || K.has('KeyK') || !!p?.guard,
+      lmbHeld: this.mouseHeld.l || !!p?.attack,
+      sprint: K.has('ShiftLeft') || K.has('ShiftRight') || !!p?.sprint,
     };
+    // Releasing one device must not fire a charge still held on the other.
+    if ((this.mouseHeld.l && this.padEdges.lmbReleased) || p?.attack) inp.lmbReleased = false;
+    this.padEdges = {};
     if (this.autopilot) this.drive(inp);
     this.edges = this.freshEdges();
     return inp;
@@ -1230,6 +1307,7 @@ class Game {
   frame(now) {
     const realDt = Math.min(0.1, (now - this.last) / 1000 || 0);
     this.last = now;
+    this.pollGamepad();
     if (this.mode === 'playing' && !this.paused) {
       let scale = this.timeScale;
       if (this.slowmo) { this.slowmo.t -= realDt; scale *= this.slowmo.scale; if (this.slowmo.t <= 0) this.slowmo = null; }
@@ -1246,8 +1324,8 @@ class Game {
     if (this.mode === 'select') this.updatePreview(realDt);
     else this.camCtl.update(realDt, k, playing ? this.lockTarget : null);
     if (playing && !this.paused) {
-      const r = (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0);
-      const u = (this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0);
+      const r = (this.pad?.lookX || 0) + (this.keys.has('ArrowRight') ? 1 : 0) - (this.keys.has('ArrowLeft') ? 1 : 0);
+      const u = (this.pad?.lookY || 0) + (this.keys.has('ArrowDown') ? 1 : 0) - (this.keys.has('ArrowUp') ? 1 : 0);
       if (r || u) this.camCtl.addMouse(r * realDt * 900, u * realDt * 500, !!this.lockTarget);
     }
 
@@ -1314,7 +1392,7 @@ class Game {
       else h.setTarget(null);
     } else h.setTarget(null);
     h.setCrit(this.findRiposte(k) ? 'Critical strike' : k.riposteWindow > 0 && k.riposteTarget?.alive ? 'Riposte' : null);
-    h.setLockHint(!document.pointerLockElement && !this.lockUnavailable && !this.paused);
+    h.setLockHint(!h.gamepad && !document.pointerLockElement && !this.lockUnavailable && !this.paused);
     h.update(dt, k.hp.ratio < 0.3 && k.alive);
   }
 

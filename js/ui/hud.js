@@ -112,6 +112,17 @@ export class Hud {
     this.last = {};
   }
 
+  setGamepad(on) {
+    if (this.gamepad === on) return;
+    this.gamepad = on;
+    document.body.classList.toggle('using-pad', on);
+    $('kbd', this.flasks).textContent = on ? 'X' : 'R';
+    $('kbd', this.special).textContent = on ? 'Y' : 'F';
+    $('kbd', this.prompt).textContent = on ? 'A' : 'E';
+    $('kbd', this.crit).textContent = on ? 'RT' : 'LMB';
+    $('#help-key kbd').textContent = on ? 'View' : '?';
+  }
+
   setSpecial(ready) { this.set('special', ready, (v) => { this.special.classList.toggle('is-ready', v); }); }
 
   setCrit(label) {

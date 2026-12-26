@@ -200,7 +200,7 @@ kbd {
 .vial.is-spent { background: transparent; box-shadow: inset 0 0 0 1px #6b5a5a; opacity: .7; }
 .flasks__key kbd { font-size: 11px; min-width: 18px; height: 18px; margin-left: 4px; opacity: .8; }
 
-.roll { position: absolute; top: calc(118px + var(--safe-t)); left: calc(var(--s5) + var(--safe-l)); width: min(320px, 70vw); }
+.roll { position: absolute; top: calc(144px + var(--safe-t)); left: calc(var(--s5) + var(--safe-l)); width: min(320px, 70vw); }
 .roll__title { margin: 0 0 var(--s1); font-family: var(--font-display); font-weight: 400; font-size: var(--step--1); font-variant: small-caps; letter-spacing: .12em; color: var(--argent-3); }
 .roll__list { margin: 0; padding: 0; list-style: none; display: grid; gap: 2px; }
 .roll__list li {
@@ -332,7 +332,9 @@ kbd {
 .oath-card__special strong { display: block; color: var(--or); font-family: var(--font-display); font-weight: 400; font-variant: small-caps; letter-spacing: .04em; font-size: var(--step-0); }
 .oath-card__deflect { font-size: 11px; color: var(--argent-3); font-variant-numeric: tabular-nums; }
 .select__actions { display: flex; gap: var(--s3); margin-top: var(--s5); }
-.select__hint { margin: var(--s3) 0 0; font-size: var(--step--1); color: var(--argent-3); }
+.using-pad .select__hint, .using-pad .title__device, body:not(.using-pad) .pad-hint { display: none; }
+.using-pad #gamepad-controls { order: -1; }
+.pad-hint, .select__hint { margin: var(--s3) 0 0; font-size: var(--step--1); color: var(--argent-3); }
 
 /* ------------------------------------------------------------------ inspector */
 .inspector { position: fixed; z-index: 30; top: calc(var(--s4) + var(--safe-t)); right: calc(var(--s4) + var(--safe-r)); display: grid; justify-items: end; gap: var(--s2); }
